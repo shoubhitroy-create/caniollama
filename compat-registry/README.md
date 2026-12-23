@@ -27,7 +27,9 @@ Then visit `http://localhost:8000/docs` for the interactive OpenAPI UI.
 ## Storage
 
 Phase 2 MVP (current default): flat JSON files under `data/results/`, validated and
-merged via PR (see `.github/workflows/validate-submission.yml`). No server-side database
+merged via PR (see `.github/workflows/validate-submission.yml`). PR records get a
+stable ID from their path relative to `data/results/`; the file is not rewritten.
+Records submitted through the API keep their stored IDs. No server-side database is
 required.
 
 Phase 3+: set `COMPAT_REGISTRY_STORAGE_BACKEND=db` to switch to the SQLite-backed

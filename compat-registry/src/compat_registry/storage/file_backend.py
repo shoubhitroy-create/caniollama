@@ -14,10 +14,14 @@ is the entire point of deferring a real database until it's justified.
 from __future__ import annotations
 
 import json
+import logging
 import uuid
+from collections.abc import Iterable
 from pathlib import Path
 
 from compat_registry.schemas.submission import SubmissionIn, SubmissionRecord
+
+logger = logging.getLogger(__name__)
 
 
 def _safe_dirname(model_name: str) -> str:
@@ -40,25 +44,26 @@ class FileStorageBackend:
         file_path.write_text(record.model_dump_json(indent=2))
         return record
 
-    async def all(self) -> list[SubmissionRecord]:
+    def _read_records(self, files: Iterable[Path]) -> list[SubmissionRecord]:
         records = []
-        for file_path in self.results_dir.glob("*/*.json"):
+        for file_path in files:
+            relative_path = file_path.relative_to(self.results_dir).as_posix()
             try:
-                data = json.loads(file_path.read_text())
+                data = json.loads(file_path.read_text(encoding="utf-8"))
+                # The PR schema has no id. Use the relative path so equal filenames
+                # under different models stay distinct across reads and deployments.
+                if isinstance(data, dict) and "id" not in data:
+                    data["id"] = f"file:{relative_path}"
                 records.append(SubmissionRecord.model_validate(data))
-            except (json.JSONDecodeError, ValueError):
-                continue  # skip malformed files rather than fail the whole read
+            except ValueError as exc:
+                logger.warning(
+                    "Skipping invalid submission file %s (%s)", relative_path, type(exc).__name__
+                )
         return records
+
+    async def all(self) -> list[SubmissionRecord]:
+        return self._read_records(self.results_dir.glob("*/*.json"))
 
     async def for_model(self, model_name: str) -> list[SubmissionRecord]:
         model_dir = self.results_dir / _safe_dirname(model_name)
-        if not model_dir.exists():
-            return []
-        records = []
-        for file_path in model_dir.glob("*.json"):
-            try:
-                data = json.loads(file_path.read_text())
-                records.append(SubmissionRecord.model_validate(data))
-            except (json.JSONDecodeError, ValueError):
-                continue
-        return records
+        return self._read_records(model_dir.glob("*.json"))
