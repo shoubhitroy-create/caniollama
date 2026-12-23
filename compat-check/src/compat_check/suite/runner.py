@@ -1,7 +1,7 @@
 """Executes the fixed case list against one model, producing CaseResults.
 
-Every case is isolated: one case erroring or timing out never aborts the run
-for the remaining cases.
+Case errors are isolated unless the model itself is missing, in which case there
+is nothing to score.
 """
 
 from __future__ import annotations
@@ -9,7 +9,12 @@ from __future__ import annotations
 import time
 
 from compat_check.models import CaseOutcome, CaseResult
-from compat_check.ollama_client import OllamaClient, OllamaError, OllamaRejected
+from compat_check.ollama_client import (
+    OllamaClient,
+    OllamaError,
+    OllamaModelNotFound,
+    OllamaRejected,
+)
 from compat_check.suite.cases import CASES, TestCase
 from compat_check.suite.scoring import score_response
 
@@ -40,6 +45,8 @@ async def _run_case(client: OllamaClient, model: str, case: TestCase) -> CaseRes
             latency_ms=latency_ms,
             detail=f"HTTP {exc.status_code}",
         )
+    except OllamaModelNotFound:
+        raise
     except OllamaError as exc:
         latency_ms = int((time.monotonic() - started) * 1000)
         return CaseResult(

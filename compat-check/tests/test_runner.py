@@ -74,7 +74,7 @@ async def test_run_suite_json_in_content_fallback(client: OllamaClient) -> None:
 
 @respx.mock
 async def test_run_suite_rejected_by_backend(client: OllamaClient) -> None:
-    """HTTP 400 when tools are present should map to REJECTED_BY_BACKEND."""
+    """An explicit tools rejection should map to REJECTED_BY_BACKEND."""
     respx.post("http://ollama.test/api/chat").mock(
         return_value=httpx.Response(400, text="model does not support tools")
     )
@@ -97,4 +97,17 @@ async def test_run_suite_timeout_or_error(client: OllamaClient) -> None:
     assert outcomes.get("single_tool_basic") == CaseOutcome.TIMEOUT_OR_ERROR
     # Suite continues for all cases
     assert len(results) == 4
+    assert all(r.outcome == CaseOutcome.TIMEOUT_OR_ERROR for r in results)
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [(400, "invalid request: malformed messages"), (404, "route not found")],
+)
+@respx.mock
+async def test_unrelated_client_error_is_not_a_tools_rejection(
+    client: OllamaClient, status: int, error: str
+) -> None:
+    respx.post("http://ollama.test/api/chat").respond(status, json={"error": error})
+    results = await run_suite(client, "test-model")
     assert all(r.outcome == CaseOutcome.TIMEOUT_OR_ERROR for r in results)

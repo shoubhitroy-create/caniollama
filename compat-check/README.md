@@ -21,7 +21,10 @@ the result into one of three real answers:
 1. **Structured pass** -- the model returns a proper `tool_calls` field.
 2. **JSON-in-content fallback** -- the model knows tool calling exists but emits the
    intent as JSON-shaped text instead of the structured field.
-3. **Rejected by backend** -- Ollama 400s the moment `tools` is included.
+3. **Rejected by backend** -- Ollama explicitly says the model does not support tools.
+
+If Ollama cannot find the named model, the check stops without submitting a result for
+it. Check the spelling or run `ollama pull <model>` before trying again.
 
 After a run, you'll be asked -- every time, explicitly -- whether to submit the result
 (metadata only: model name, quantization, Ollama version, pass/fail per case) to the

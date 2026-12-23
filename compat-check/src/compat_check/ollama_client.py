@@ -15,6 +15,10 @@ class OllamaError(Exception):
     """Raised for connection failures or unexpected non-tool-related errors."""
 
 
+class OllamaModelNotFound(OllamaError):
+    """The requested model is not installed, so no compatibility report is possible."""
+
+
 class OllamaRejected(Exception):
     """Raised when Ollama returns a 4xx specifically because `tools` was included
     (compatibility category 3: the backend refuses the request outright)."""
@@ -62,8 +66,17 @@ class OllamaClient:
                 resp.raise_for_status()
                 return resp.json()
             except httpx.HTTPStatusError as exc:
-                if tools and 400 <= exc.response.status_code < 500:
-                    raise OllamaRejected(exc.response.status_code, exc.response.text) from exc
+                status = exc.response.status_code
+                try:
+                    body = exc.response.json()
+                except ValueError:
+                    body = {}
+                error = body.get("error") if isinstance(body, dict) else None
+                message = (error if isinstance(error, str) else exc.response.text).strip().lower()
+                if status == 404 and message.startswith("model ") and "not found" in message:
+                    raise OllamaModelNotFound(model) from exc
+                if tools and status == 400 and "does not support tools" in message:
+                    raise OllamaRejected(status, exc.response.text) from exc
                 raise OllamaError(str(exc)) from exc
             except httpx.RequestError as exc:
                 raise OllamaError(str(exc)) from exc
